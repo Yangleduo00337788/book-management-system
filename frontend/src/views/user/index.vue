@@ -65,16 +65,16 @@
     <!-- 权限管理弹窗 -->
     <n-modal v-model:show="showPermissionModal" preset="dialog" title="权限管理" style="width: 600px">
       <div class="permission-header">
-        <p>为用户 <strong>{{ currentPermissionUser?.username }}</strong> 分配额外权限</p>
-        <p class="permission-tip">说明：此处分配的权限将叠加到用户角色权限之上</p>
+        <p>为用户 <strong>{{ currentPermissionUser?.username }}</strong> 分配权限</p>
+        <p class="permission-tip">灰色项为角色固有权限（不可取消），可勾选项为额外分配权限</p>
       </div>
       <n-spin :show="permissionLoading">
         <div class="permission-tree">
           <n-tree
-            v-if="menuTree.length > 0"
-            :data="menuTree"
+            v-if="displayMenuTree.length > 0"
+            :data="displayMenuTree"
             checkable
-            :checked-keys="checkedMenuIds"
+            :checked-keys="allCheckedKeys"
             :default-expand-all="true"
             key-field="id"
             label-field="menuName"
@@ -95,7 +95,7 @@
 import { ref, reactive, onMounted, h, computed } from 'vue'
 import { useMessage, useDialog, NButton, NSpace, NTag, NIcon, NTree } from 'naive-ui'
 import { AddOutline, CreateOutline, TrashOutline, KeyOutline, ShieldOutline } from '@vicons/ionicons5'
-import { getUserPage, createUser, updateUser, deleteUser, updateUserStatus, resetPassword, getUserPermissions, updateUserPermissions } from '@/api/user'
+import { getUserPage, createUser, updateUser, deleteUser, updateUserStatus, resetPassword, getUserPermissions, updateUserPermissions, getUserRolePermissions } from '@/api/user'
 import { getMenuTree } from '@/api/menu'
 import { useUserStore } from '@/stores/user'
 
@@ -117,6 +117,8 @@ const currentPermissionUser = ref(null)
 const menuTree = ref([])
 const checkedMenuIds = ref([])
 const allMenuIds = ref([])
+const roleMenuIds = ref([])
+const displayMenuTree = ref([])
 
 const roleOptions = [
   { label: '管理员', value: 1 },
@@ -297,12 +299,21 @@ async function handlePermission(row) {
   showPermissionModal.value = true
   permissionLoading.value = true
   checkedMenuIds.value = []
+  roleMenuIds.value = []
 
   try {
-    const res = await getUserPermissions(row.id)
-    if (res.code === 200) {
-      checkedMenuIds.value = res.data
+    const [permRes, roleRes] = await Promise.all([
+      getUserPermissions(row.id),
+      getUserRolePermissions(row.id)
+    ])
+    if (permRes.code === 200) {
+      checkedMenuIds.value = permRes.data
     }
+    if (roleRes.code === 200) {
+      roleMenuIds.value = roleRes.data
+    }
+    // 构建带禁用状态的菜单树
+    displayMenuTree.value = buildDisplayTree(menuTree.value)
   } catch (e) {
     message.error('加载权限失败')
   } finally {
@@ -310,8 +321,28 @@ async function handlePermission(row) {
   }
 }
 
+function buildDisplayTree(menus) {
+  return menus.map(menu => {
+    const isRolePerm = roleMenuIds.value.includes(menu.id)
+    const node = {
+      ...menu,
+      disabled: isRolePerm,
+      menuName: isRolePerm ? `${menu.menuName}（角色权限）` : menu.menuName
+    }
+    if (menu.children && menu.children.length > 0) {
+      node.children = buildDisplayTree(menu.children)
+    }
+    return node
+  })
+}
+
+const allCheckedKeys = computed(() => {
+  return [...new Set([...checkedMenuIds.value, ...roleMenuIds.value])]
+})
+
 function onPermissionChange(keys) {
-  checkedMenuIds.value = keys
+  // 只保留非角色权限的部分作为个人权限
+  checkedMenuIds.value = keys.filter(k => !roleMenuIds.value.includes(k))
 }
 
 async function handleSavePermissions() {

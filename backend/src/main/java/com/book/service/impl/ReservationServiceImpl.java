@@ -35,23 +35,32 @@ public class ReservationServiceImpl extends ServiceImpl<ReservationRecordMapper,
         if (userId != null) {
             wrapper.eq(ReservationRecord::getUserId, userId);
         }
-        wrapper.eq(ReservationRecord::getStatus, 1);
-        wrapper.orderByAsc(ReservationRecord::getReservationTime);
+        wrapper.orderByDesc(ReservationRecord::getCreateTime);
 
         Page<ReservationRecord> pageResult = page(new Page<>(page, size), wrapper);
-        List<BorrowVO> records = BeanUtil.copyToList(pageResult.getRecords(), BorrowVO.class);
+        List<BorrowVO> records = new java.util.ArrayList<>();
 
-        records.forEach(vo -> {
-            SysUser user = userMapper.selectById(vo.getUserId());
+        for (ReservationRecord r : pageResult.getRecords()) {
+            BorrowVO vo = new BorrowVO();
+            vo.setId(r.getId());
+            vo.setUserId(r.getUserId());
+            vo.setBookId(r.getBookId());
+            vo.setBorrowTime(r.getReservationTime());
+            vo.setDueTime(r.getExpireTime());
+            vo.setStatus(r.getStatus());
+            vo.setCreateTime(r.getCreateTime());
+
+            SysUser user = userMapper.selectById(r.getUserId());
             if (user != null) {
                 vo.setUserName(user.getRealName() != null ? user.getRealName() : user.getUsername());
             }
-            BookInfo book = bookInfoMapper.selectById(vo.getBookId());
+            BookInfo book = bookInfoMapper.selectById(r.getBookId());
             if (book != null) {
                 vo.setBookTitle(book.getTitle());
                 vo.setBookIsbn(book.getIsbn());
             }
-        });
+            records.add(vo);
+        }
 
         return PageResult.of(records, pageResult.getTotal(), pageResult.getSize(), pageResult.getCurrent());
     }

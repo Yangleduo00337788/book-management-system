@@ -87,6 +87,13 @@ public class UserController {
         return Result.success(userService.getUserPermissionMenuIds(id));
     }
 
+    @Operation(summary = "获取用户角色权限")
+    @GetMapping("/{id}/role-permissions")
+    @SaCheckPermission("user:permission")
+    public Result<List<Long>> getUserRolePermissions(@PathVariable Long id) {
+        return Result.success(userService.getUserRoleMenuIds(id));
+    }
+
     @Operation(summary = "更新用户个人权限")
     @PutMapping("/{id}/permissions")
     @SaCheckPermission("user:permission")

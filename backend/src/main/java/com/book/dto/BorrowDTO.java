@@ -3,6 +3,8 @@ package com.book.dto;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.time.LocalDate;
+
 @Data
 public class BorrowDTO {
 
@@ -10,4 +12,6 @@ public class BorrowDTO {
     private Long bookId;
 
     private String remark;
+
+    private LocalDate dueDate;
 }

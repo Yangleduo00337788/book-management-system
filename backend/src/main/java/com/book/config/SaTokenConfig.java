@@ -18,6 +18,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         "/auth/login",
                         "/auth/register",
                         "/auth/init-password",
+                        "/captcha/**",
+                        "/uploads/**",
                         "/doc.html",
                         "/webjars/**",
                         "/v3/api-docs/**",

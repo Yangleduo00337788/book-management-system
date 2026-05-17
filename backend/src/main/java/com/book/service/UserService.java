@@ -26,5 +26,7 @@ public interface UserService extends IService<SysUser> {
 
     List<Long> getUserPermissionMenuIds(Long userId);
 
+    List<Long> getUserRoleMenuIds(Long userId);
+
     void updateUserPermissions(Long userId, List<Long> menuIds);
 }

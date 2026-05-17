@@ -62,27 +62,47 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public UserVO register(RegisterDTO dto) {
-        // 检查用户名是否已存在
+        // 检查用户名是否已被活跃用户使用
         Long count = userMapper.selectCount(
                 new LambdaQueryWrapper<SysUser>()
                         .eq(SysUser::getUsername, dto.getUsername())
+                        .eq(SysUser::getDeleted, 0)
         );
         if (count > 0) {
             throw BusinessException.badRequest("用户名已存在");
         }
 
-        // 创建用户
-        SysUser user = new SysUser();
-        user.setUsername(dto.getUsername());
-        user.setPassword(passwordEncoder.encode(dto.getPassword()));
-        user.setRealName(dto.getRealName() != null ? dto.getRealName() : dto.getUsername());
-        user.setEmail(dto.getEmail());
-        user.setPhone(dto.getPhone());
-        user.setStatus(1);
-        user.setMaxBorrowCount(5);
-        user.setBorrowDayLimit(30);
-        user.setDeleted(0);
-        userMapper.insert(user);
+        // 检查是否有软删除的同名用户，有则复用该记录
+        SysUser deletedUser = userMapper.selectDeletedByUsername(dto.getUsername());
+
+        SysUser user;
+        if (deletedUser != null) {
+            // 复用软删除的账号
+            user = deletedUser;
+            user.setPassword(passwordEncoder.encode(dto.getPassword()));
+            user.setRealName(dto.getRealName() != null ? dto.getRealName() : dto.getUsername());
+            user.setEmail(dto.getEmail());
+            user.setPhone(dto.getPhone());
+            user.setStatus(1);
+            user.setDeleted(0);
+            userMapper.updateById(user);
+            // 清理旧的角色关联
+            userRoleMapper.delete(new LambdaQueryWrapper<SysUserRole>()
+                    .eq(SysUserRole::getUserId, user.getId()));
+        } else {
+            // 创建新用户
+            user = new SysUser();
+            user.setUsername(dto.getUsername());
+            user.setPassword(passwordEncoder.encode(dto.getPassword()));
+            user.setRealName(dto.getRealName() != null ? dto.getRealName() : dto.getUsername());
+            user.setEmail(dto.getEmail());
+            user.setPhone(dto.getPhone());
+            user.setStatus(1);
+            user.setMaxBorrowCount(5);
+            user.setBorrowDayLimit(30);
+            user.setDeleted(0);
+            userMapper.insert(user);
+        }
 
         // 分配读者角色(role_id=3)
         SysUserRole userRole = new SysUserRole();

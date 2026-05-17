@@ -67,3 +67,10 @@ export function updateUserPermissions(id, menuIds) {
     data: menuIds
   })
 }
+
+export function getUserRolePermissions(id) {
+  return request({
+    url: `/user/${id}/role-permissions`,
+    method: 'get'
+  })
+}

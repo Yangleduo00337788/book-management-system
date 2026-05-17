@@ -11,7 +11,7 @@ export default defineConfig({
         changeOrigin: true,
         ws: true,
         rewrite: (path) => path.replace(/^\/api/, '/api')
-      }
+      },
     }
   },
   resolve: {

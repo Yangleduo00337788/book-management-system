@@ -2,7 +2,7 @@
   <div class="page-container">
     <div class="page-header">
       <h2>借阅管理</h2>
-      <n-button type="primary" @click="handleBorrow" v-if="userStore.hasPermission('borrow:add')">
+      <n-button type="primary" @click="handleBorrow" v-if="userStore.hasPermission('borrow:add') && !isAdmin && !isLibrarian">
         <template #icon><n-icon><AddOutline /></n-icon></template>
         借阅图书
       </n-button>
@@ -30,6 +30,10 @@
         <n-form-item label="选择图书" path="bookId">
           <n-select v-model:value="borrowForm.bookId" :options="bookOptions" filterable placeholder="输入书名搜索" :loading="bookLoading" @search="searchBooks" remote />
         </n-form-item>
+        <n-form-item label="归还日期" path="dueDate">
+          <n-date-picker v-model:formatted-value="borrowForm.dueDate" type="date" placeholder="选择归还日期" style="width: 100%"
+            :is-date-disabled="(ts) => ts < Date.now() - 86400000" />
+        </n-form-item>
         <n-form-item label="备注" path="remark">
           <n-input v-model:value="borrowForm.remark" type="textarea" placeholder="请输入备注" :rows="2" />
         </n-form-item>
@@ -39,12 +43,42 @@
         <n-button type="primary" :loading="submitting" @click="handleSubmitBorrow">确定</n-button>
       </template>
     </n-modal>
+
+    <!-- 归还评分弹窗 -->
+    <n-modal v-model:show="showReturnModal" preset="dialog" title="归还图书" style="width: 420px">
+      <div style="text-align: center; padding: 10px 0;">
+        <p style="margin-bottom: 12px; color: #666;">请为《{{ returnBookTitle }}》评分</p>
+        <n-rate v-model:value="returnRating" :count="5" size="32" allow-half />
+        <p style="margin-top: 8px; font-size: 12px; color: #999;">不评分也可直接归还</p>
+      </div>
+      <template #action>
+        <n-button @click="showReturnModal = false">取消</n-button>
+        <n-button type="primary" :loading="returning" @click="confirmReturn">确认归还</n-button>
+      </template>
+    </n-modal>
+
+    <!-- 续借时长弹窗 -->
+    <n-modal v-model:show="showRenewModal" preset="dialog" title="续借图书" style="width: 420px">
+      <div style="padding: 10px 0;">
+        <p style="margin-bottom: 12px; color: #666;">选择续借时长</p>
+        <n-radio-group v-model:value="renewDays" style="display: flex; flex-direction: column; gap: 8px;">
+          <n-radio :value="7">7 天</n-radio>
+          <n-radio :value="14">14 天</n-radio>
+          <n-radio :value="30">30 天</n-radio>
+          <n-radio :value="60">60 天</n-radio>
+        </n-radio-group>
+      </div>
+      <template #action>
+        <n-button @click="showRenewModal = false">取消</n-button>
+        <n-button type="primary" :loading="renewing" @click="confirmRenew">确认续借</n-button>
+      </template>
+    </n-modal>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, onMounted, h } from 'vue'
-import { useMessage, NButton, NSpace, NTag, NIcon, NImage } from 'naive-ui'
+import { useMessage, NButton, NSpace, NTag, NIcon, NImage, NRate, NRadioGroup, NRadio, NDatePicker } from 'naive-ui'
 import { AddOutline } from '@vicons/ionicons5'
 import { getBorrowPage, borrowBook, returnBook, renewBook, sendReminder } from '@/api/borrow'
 import { getBookPage } from '@/api/book'
@@ -63,6 +97,19 @@ const bookOptions = ref([])
 
 const isLibrarian = userStore.hasRole('librarian')
 const isAdmin = userStore.hasRole('admin')
+
+// 归还评分
+const showReturnModal = ref(false)
+const returnRecordId = ref(null)
+const returnBookTitle = ref('')
+const returnRating = ref(0)
+const returning = ref(false)
+
+// 续借时长
+const showRenewModal = ref(false)
+const renewRecordId = ref(null)
+const renewDays = ref(30)
+const renewing = ref(false)
 
 const statusOptions = [
   { label: '借阅中', value: 1 },
@@ -84,7 +131,7 @@ const pagination = reactive({
   prefix: ({ itemCount }) => `共 ${itemCount} 条`
 })
 
-const borrowForm = ref({ bookId: null, remark: '' })
+const borrowForm = ref({ bookId: null, remark: '', dueDate: null })
 const borrowRules = { bookId: { required: true, message: '请选择图书', trigger: 'change', type: 'number' } }
 
 function fmtTime(t) {
@@ -127,32 +174,24 @@ const columns = computed(() => {
   const actions = []
 
   // 读者可以归还/续借自己的
-  if (userStore.hasPermission('borrow:return') && !isLibrarian && !isAdmin) {
-    actions.push({ label: '归还', perm: 'borrow:return', type: 'primary', status: [1, 3] })
-    actions.push({ label: '续借', perm: 'borrow:renew', type: 'info', status: [1] })
+  if (!isLibrarian && !isAdmin) {
+    actions.push({ label: '归还', type: 'primary', status: [1, 3], handler: (row) => handleReturn(row) })
+    actions.push({ label: '续借', type: 'info', status: [1], handler: (row) => handleRenew(row) })
   }
 
-  // 馆员可以归还/续借/提醒
+  // 馆员只能催还
   if (isLibrarian) {
-    actions.push({ label: '归还', perm: 'borrow:return', type: 'primary', status: [1, 3] })
-    actions.push({ label: '续借', perm: 'borrow:renew', type: 'info', status: [1] })
-    actions.push({ label: '提醒', perm: 'borrow:remind', type: 'warning', status: [1, 3] })
+    actions.push({ label: '提醒', type: 'warning', status: [1, 3], handler: (row) => handleRemind(row) })
   }
 
   if (actions.length > 0) {
     cols.push({
-      title: '操作', key: 'actions', width: isLibrarian ? 240 : 160,
+      title: '操作', key: 'actions', width: 120,
       render: (row) => {
-        const btns = []
-        for (const a of actions) {
-          if (a.status.includes(row.status) && userStore.hasPermission(a.perm)) {
-            const handler = a.label === '提醒' ? () => handleRemind(row)
-              : a.label === '归还' ? () => handleReturn(row)
-              : () => handleRenew(row)
-            btns.push(h(NButton, { size: 'small', type: a.type, onClick: handler }, { default: () => a.label }))
-          }
-        }
-        return h(NSpace, { size: 'small' }, { default: () => btns })
+        const btns = actions
+          .filter(a => a.status.includes(row.status))
+          .map(a => h(NButton, { size: 'small', type: a.type, onClick: () => a.handler(row) }, { default: () => a.label }))
+        return btns.length > 0 ? h(NSpace, { size: 'small' }, { default: () => btns }) : h('span', { style: 'color:#999;font-size:12px;' }, '-')
       }
     })
   }
@@ -197,7 +236,7 @@ async function loadHotBooks() {
 function handlePageChange(page) { pagination.page = page; searchParams.page = page; loadData() }
 function handlePageSizeChange(ps) { pagination.pageSize = ps; searchParams.size = ps; searchParams.page = 1; pagination.page = 1; loadData() }
 function handleReset() { searchParams.status = null; searchParams.page = 1; pagination.page = 1; loadData() }
-function handleBorrow() { borrowForm.value = { bookId: null, remark: '' }; showBorrowModal.value = true; loadHotBooks() }
+function handleBorrow() { borrowForm.value = { bookId: null, remark: '', dueDate: null }; showBorrowModal.value = true; loadHotBooks() }
 
 async function handleSubmitBorrow() {
   submitting.value = true
@@ -206,14 +245,39 @@ async function handleSubmitBorrow() {
   finally { submitting.value = false }
 }
 
-async function handleReturn(row) {
-  try { await returnBook(row.id); message.success('归还成功'); loadData() }
-  catch (e) { message.error(e.message || '归还失败') }
+function handleReturn(row) {
+  returnRecordId.value = row.id
+  returnBookTitle.value = row.bookTitle || '图书'
+  returnRating.value = 0
+  showReturnModal.value = true
 }
 
-async function handleRenew(row) {
-  try { await renewBook(row.id); message.success('续借成功'); loadData() }
-  catch (e) { message.error(e.message || '续借失败') }
+async function confirmReturn() {
+  returning.value = true
+  try {
+    await returnBook(returnRecordId.value, returnRating.value || undefined)
+    message.success('归还成功')
+    showReturnModal.value = false
+    loadData()
+  } catch (e) { message.error(e.message || '归还失败') }
+  finally { returning.value = false }
+}
+
+function handleRenew(row) {
+  renewRecordId.value = row.id
+  renewDays.value = 30
+  showRenewModal.value = true
+}
+
+async function confirmRenew() {
+  renewing.value = true
+  try {
+    await renewBook(renewRecordId.value, renewDays.value)
+    message.success('续借成功')
+    showRenewModal.value = false
+    loadData()
+  } catch (e) { message.error(e.message || '续借失败') }
+  finally { renewing.value = false }
 }
 
 async function handleRemind(row) {

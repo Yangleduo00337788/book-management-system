@@ -59,16 +59,18 @@ public class BorrowController {
     @Operation(summary = "归还图书")
     @PutMapping("/{id}/return")
     @SaCheckPermission("borrow:return")
-    public Result<Void> returnBook(@PathVariable Long id) {
-        borrowService.returnBook(id);
+    public Result<Void> returnBook(@PathVariable Long id,
+                                   @RequestParam(required = false) Double rating) {
+        borrowService.returnBook(id, rating);
         return Result.success();
     }
 
     @Operation(summary = "续借图书")
     @PutMapping("/{id}/renew")
     @SaCheckPermission("borrow:renew")
-    public Result<Void> renewBook(@PathVariable Long id) {
-        borrowService.renewBook(id);
+    public Result<Void> renewBook(@PathVariable Long id,
+                                  @RequestParam(required = false, defaultValue = "30") Integer days) {
+        borrowService.renewBook(id, days);
         return Result.success();
     }
 

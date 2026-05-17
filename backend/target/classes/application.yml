@@ -28,6 +28,12 @@ spring:
           min-idle: 0
           max-wait: -1ms
 
+  # 文件上传配置
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
   # Jackson配置
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
@@ -86,3 +92,8 @@ knife4j:
   enable: true
   setting:
     language: zh_cn
+
+# 文件上传配置
+file:
+  upload-dir: uploads
+  base-url: /uploads

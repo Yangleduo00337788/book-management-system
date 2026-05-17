@@ -96,6 +96,20 @@ CREATE TABLE sys_role_menu (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='角色菜单关联表';
 
 -- ============================================
+-- 5-1. 用户个人权限表
+-- ============================================
+DROP TABLE IF EXISTS sys_user_permission;
+CREATE TABLE sys_user_permission (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT 'ID',
+    user_id BIGINT NOT NULL COMMENT '用户ID',
+    menu_id BIGINT NOT NULL COMMENT '菜单ID',
+    create_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    UNIQUE KEY uk_user_menu (user_id, menu_id),
+    INDEX idx_user_id (user_id),
+    INDEX idx_menu_id (menu_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户个人权限表';
+
+-- ============================================
 -- 6. 图书分类表
 -- ============================================
 DROP TABLE IF EXISTS book_category;

@@ -12,9 +12,9 @@ public interface BorrowService extends IService<BorrowRecord> {
 
     void borrowBook(BorrowDTO dto);
 
-    void returnBook(Long id);
+    void returnBook(Long id, Double rating);
 
-    void renewBook(Long id);
+    void renewBook(Long id, Integer days);
 
     void sendOverdueReminder(Long id);
 

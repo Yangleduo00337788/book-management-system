@@ -8,12 +8,13 @@ export function borrowBook(data) {
   return request({ url: '/borrow', method: 'post', data })
 }
 
-export function returnBook(id) {
-  return request({ url: `/borrow/${id}/return`, method: 'put' })
+export function returnBook(id, rating) {
+  const params = rating ? { rating } : {}
+  return request({ url: `/borrow/${id}/return`, method: 'put', params })
 }
 
-export function renewBook(id) {
-  return request({ url: `/borrow/${id}/renew`, method: 'put' })
+export function renewBook(id, days) {
+  return request({ url: `/borrow/${id}/renew`, method: 'put', params: { days } })
 }
 
 export function sendReminder(id) {

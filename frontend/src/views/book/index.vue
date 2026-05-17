@@ -28,6 +28,26 @@
       />
     </div>
 
+    <!-- 借阅弹窗 -->
+    <n-modal v-model:show="showBorrowModal" preset="dialog" title="借阅图书" style="width: 500px">
+      <n-form :model="borrowForm" label-placement="left" label-width="80">
+        <n-form-item label="图书">
+          <n-input :value="borrowForm.bookTitle" disabled />
+        </n-form-item>
+        <n-form-item label="归还日期">
+          <n-date-picker v-model:formatted-value="borrowForm.dueDate" type="date" placeholder="选择归还日期" style="width: 100%"
+            :is-date-disabled="(ts) => ts < Date.now() - 86400000" />
+        </n-form-item>
+        <n-form-item label="备注">
+          <n-input v-model:value="borrowForm.remark" type="textarea" placeholder="请输入备注" :rows="2" />
+        </n-form-item>
+      </n-form>
+      <template #action>
+        <n-button @click="showBorrowModal = false">取消</n-button>
+        <n-button type="primary" :loading="submitting" @click="handleSubmitBorrow">确定借阅</n-button>
+      </template>
+    </n-modal>
+
     <n-modal v-model:show="showModal" preset="dialog" :title="isEdit ? '编辑图书' : '新增图书'" style="width: 600px">
       <n-form ref="formRef" :model="form" :rules="rules" label-placement="left" label-width="80">
         <n-form-item label="ISBN" path="isbn">
@@ -57,6 +77,24 @@
         <n-form-item label="简介" path="description">
           <n-input v-model:value="form.description" type="textarea" placeholder="请输入图书简介" :rows="3" maxlength="1000" show-count />
         </n-form-item>
+        <n-form-item label="封面" path="coverImage">
+          <div style="display: flex; align-items: flex-start; gap: 12px;">
+            <n-upload
+              :action="uploadUrl"
+              :headers="uploadHeaders"
+              :max="1"
+              accept="image/*"
+              :default-upload="false"
+              :on-change="handleCoverChange"
+              :on-remove="handleCoverRemove"
+              list-type="image-card"
+              :file-list="coverFileList"
+            />
+            <div v-if="form.coverImage" style="margin-left: 8px;">
+              <n-image :src="form.coverImage" width="100" height="140" object-fit="cover" style="border-radius: 4px;" />
+            </div>
+          </div>
+        </n-form-item>
       </n-form>
       <template #action>
         <n-button @click="showModal = false">取消</n-button>
@@ -68,10 +106,12 @@
 
 <script setup>
 import { ref, reactive, onMounted, h, computed } from 'vue'
-import { useMessage, useDialog, NButton, NSpace, NTag, NIcon, NImage } from 'naive-ui'
+import { useMessage, useDialog, NButton, NSpace, NTag, NIcon, NImage, NDatePicker, NForm, NFormItem, NInput } from 'naive-ui'
 import { AddOutline, CreateOutline, TrashOutline } from '@vicons/ionicons5'
 import { getBookPage, createBook, updateBook, deleteBook, getCategoryTree } from '@/api/book'
+import { borrowBook, reserveBook } from '@/api/borrow'
 import { useUserStore } from '@/stores/user'
+import request from '@/api/request'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -110,7 +150,8 @@ const form = ref({
   totalCount: 1,
   price: 0,
   location: '',
-  description: ''
+  description: '',
+  coverImage: ''
 })
 
 const rules = {
@@ -142,21 +183,29 @@ const columns = computed(() => {
     }
   ]
 
-  // 只有有编辑或删除权限的用户才显示操作列
-  if (userStore.hasPermission('book:edit') || userStore.hasPermission('book:delete')) {
+  // 操作列
+  const actions = []
+  if (userStore.hasPermission('book:edit')) {
+    actions.push({ label: '编辑', type: 'primary', handler: (row) => handleEdit(row) })
+  }
+  if (userStore.hasPermission('book:delete')) {
+    actions.push({ label: '删除', type: 'error', handler: (row) => handleDelete(row) })
+  }
+  // 读者: 有库存可借阅，无库存可预约
+  if (userStore.hasPermission('borrow:add') && !userStore.hasRole('admin') && !userStore.hasRole('librarian')) {
+    actions.push({ label: '借阅', type: 'success', show: (row) => row.availableCount > 0, handler: (row) => handleQuickBorrow(row) })
+    actions.push({ label: '预约', type: 'warning', show: (row) => row.availableCount <= 0, handler: (row) => handleQuickReserve(row) })
+  }
+  if (actions.length > 0) {
     cols.push({
       title: '操作',
       key: 'actions',
       width: 160,
       render: (row) => {
-        const actions = []
-        if (userStore.hasPermission('book:edit')) {
-          actions.push(h(NButton, { size: 'small', type: 'primary', onClick: () => handleEdit(row) }, { default: () => '编辑' }))
-        }
-        if (userStore.hasPermission('book:delete')) {
-          actions.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleDelete(row) }, { default: () => '删除' }))
-        }
-        return h(NSpace, { size: 'small' }, { default: () => actions })
+        const btns = actions
+          .filter(a => !a.show || a.show(row))
+          .map(a => h(NButton, { size: 'small', type: a.type, onClick: () => a.handler(row) }, { default: () => a.label }))
+        return btns.length > 0 ? h(NSpace, { size: 'small' }, { default: () => btns }) : h('span', { style: 'color:#999;font-size:12px;' }, '-')
       }
     })
   }
@@ -225,13 +274,15 @@ function handleReset() {
 
 function handleAdd() {
   isEdit.value = false
-  form.value = { id: null, isbn: '', title: '', author: '', publisher: '', categoryId: null, totalCount: 1, price: 0, location: '', description: '' }
+  form.value = { id: null, isbn: '', title: '', author: '', publisher: '', categoryId: null, totalCount: 1, price: 0, location: '', description: '', coverImage: '' }
+  coverFileList.value = []
   showModal.value = true
 }
 
 function handleEdit(row) {
   isEdit.value = true
   form.value = { ...row }
+  coverFileList.value = row.coverImage ? [{ id: 'cover', name: '封面', url: row.coverImage, status: 'finished' }] : []
   showModal.value = true
 }
 
@@ -279,6 +330,73 @@ async function handleSubmit() {
 }
 
 const formRef = ref(null)
+const coverFileList = ref([])
+
+// 快速借阅
+const showBorrowModal = ref(false)
+const borrowForm = ref({ bookId: null, bookTitle: '', remark: '', dueDate: null })
+
+function handleQuickBorrow(row) {
+  borrowForm.value = { bookId: row.id, bookTitle: row.title, remark: '', dueDate: null }
+  showBorrowModal.value = true
+}
+
+async function handleSubmitBorrow() {
+  submitting.value = true
+  try {
+    await borrowBook({ bookId: borrowForm.value.bookId, dueDate: borrowForm.value.dueDate, remark: borrowForm.value.remark })
+    message.success('借阅成功')
+    showBorrowModal.value = false
+    loadData()
+  } catch (e) { message.error(e.message || '借阅失败') }
+  finally { submitting.value = false }
+}
+
+// 快速预约
+async function handleQuickReserve(row) {
+  dialog.warning({
+    title: '确认预约',
+    content: `确定要预约《${row.title}》吗？有库存后将通知您取书。`,
+    positiveText: '确定预约',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      try {
+        await reserveBook(row.id)
+        message.success('预约成功')
+        loadData()
+      } catch (e) { message.error(e.message || '预约失败') }
+    }
+  })
+}
+
+async function handleCoverChange({ file }) {
+  const formData = new FormData()
+  formData.append('file', file.file)
+  try {
+    const res = await request({
+      url: '/file/upload',
+      method: 'post',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    if (res.code === 200) {
+      form.value.coverImage = res.data
+      coverFileList.value = [{ id: file.id, name: file.name, url: res.data, status: 'finished' }]
+      message.success('封面上传成功')
+    } else {
+      message.error(res.message || '上传失败')
+      coverFileList.value = []
+    }
+  } catch (e) {
+    message.error('上传失败')
+    coverFileList.value = []
+  }
+}
+
+function handleCoverRemove() {
+  form.value.coverImage = ''
+  coverFileList.value = []
+}
 
 onMounted(() => {
   loadData()

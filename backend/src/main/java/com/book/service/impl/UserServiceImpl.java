@@ -10,6 +10,7 @@ import com.book.dto.UserDTO;
 import com.book.entity.SysUser;
 import com.book.entity.SysUserPermission;
 import com.book.entity.SysUserRole;
+import com.book.mapper.SysMenuMapper;
 import com.book.mapper.SysUserMapper;
 import com.book.mapper.SysUserPermissionMapper;
 import com.book.mapper.SysUserRoleMapper;
@@ -29,6 +30,7 @@ public class UserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
 
     private final SysUserRoleMapper userRoleMapper;
     private final SysUserPermissionMapper userPermissionMapper;
+    private final SysMenuMapper menuMapper;
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
     @Override
@@ -137,6 +139,11 @@ public class UserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
     @Override
     public List<Long> getUserPermissionMenuIds(Long userId) {
         return userPermissionMapper.selectMenuIdsByUserId(userId);
+    }
+
+    @Override
+    public List<Long> getUserRoleMenuIds(Long userId) {
+        return menuMapper.selectRoleMenuIdsByUserId(userId);
     }
 
     @Override

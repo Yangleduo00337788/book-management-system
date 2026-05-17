@@ -78,7 +78,7 @@ const columns = computed(() => {
       const btns = []
 
       // 读者可以取消自己的预约
-      if (row.status === 1 && userStore.hasPermission('reservation:cancel') && !isLibrarian && !isAdmin) {
+      if (row.status === 1 && !isLibrarian && !isAdmin) {
         btns.push(h(NButton, { size: 'small', type: 'error', onClick: () => handleCancel(row) }, { default: () => '取消预约' }))
       }
 

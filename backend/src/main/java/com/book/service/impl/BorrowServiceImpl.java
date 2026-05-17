@@ -101,7 +101,11 @@ public class BorrowServiceImpl extends ServiceImpl<BorrowRecordMapper, BorrowRec
         record.setUserId(userId);
         record.setBookId(dto.getBookId());
         record.setBorrowTime(LocalDateTime.now());
-        record.setDueTime(LocalDateTime.now().plusDays(user.getBorrowDayLimit()));
+        if (dto.getDueDate() != null) {
+            record.setDueTime(dto.getDueDate().atTime(23, 59, 59));
+        } else {
+            record.setDueTime(LocalDateTime.now().plusDays(user.getBorrowDayLimit()));
+        }
         record.setRenewCount(0);
         record.setMaxRenewCount(maxRenewCount);
         record.setStatus(1);
@@ -117,7 +121,7 @@ public class BorrowServiceImpl extends ServiceImpl<BorrowRecordMapper, BorrowRec
 
     @Override
     @Transactional
-    public void returnBook(Long id) {
+    public void returnBook(Long id, Double rating) {
         BorrowRecord record = getById(id);
         if (record == null) {
             throw BusinessException.notFound("借阅记录不存在");
@@ -144,12 +148,24 @@ public class BorrowServiceImpl extends ServiceImpl<BorrowRecordMapper, BorrowRec
         if (book != null) {
             book.setAvailableCount(book.getAvailableCount() + 1);
             book.setBorrowedCount(book.getBorrowedCount() - 1);
+
+            // 更新图书评分
+            if (rating != null && rating >= 1 && rating <= 5) {
+                BigDecimal currentRating = book.getRating() != null ? book.getRating() : BigDecimal.ZERO;
+                Integer ratingCount = book.getRatingCount() != null ? book.getRatingCount() : 0;
+                BigDecimal newAvg = currentRating.multiply(BigDecimal.valueOf(ratingCount))
+                        .add(BigDecimal.valueOf(rating))
+                        .divide(BigDecimal.valueOf(ratingCount + 1), 1, BigDecimal.ROUND_HALF_UP);
+                book.setRating(newAvg);
+                book.setRatingCount(ratingCount + 1);
+            }
+
             bookInfoMapper.updateById(book);
         }
     }
 
     @Override
-    public void renewBook(Long id) {
+    public void renewBook(Long id, Integer days) {
         BorrowRecord record = getById(id);
         if (record == null) {
             throw BusinessException.notFound("借阅记录不存在");
@@ -161,9 +177,7 @@ public class BorrowServiceImpl extends ServiceImpl<BorrowRecordMapper, BorrowRec
             throw BusinessException.badRequest("已达到最大续借次数");
         }
 
-        SysUser user = userMapper.selectById(record.getUserId());
-        int extraDays = user != null ? user.getBorrowDayLimit() : 30;
-
+        int extraDays = (days != null && days > 0) ? days : 30;
         record.setDueTime(record.getDueTime().plusDays(extraDays));
         record.setRenewCount(record.getRenewCount() + 1);
         updateById(record);

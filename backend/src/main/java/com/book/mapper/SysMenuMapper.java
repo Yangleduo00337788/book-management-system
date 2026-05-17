@@ -17,4 +17,10 @@ public interface SysMenuMapper extends BaseMapper<SysMenu> {
             "WHERE ur.user_id = #{userId} AND m.status = 1 " +
             "ORDER BY m.sort_order")
     List<SysMenu> selectMenusByUserId(@Param("userId") Long userId);
+
+    @Select("SELECT m.id FROM sys_menu m " +
+            "INNER JOIN sys_role_menu rm ON m.id = rm.menu_id " +
+            "INNER JOIN sys_user_role ur ON rm.role_id = ur.role_id " +
+            "WHERE ur.user_id = #{userId} AND m.status = 1")
+    List<Long> selectRoleMenuIdsByUserId(@Param("userId") Long userId);
 }

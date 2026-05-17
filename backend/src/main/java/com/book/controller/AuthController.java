@@ -47,7 +47,7 @@ public class AuthController {
     }
 
     @Operation(summary = "初始化管理员密码(临时)")
-    @PostMapping("/init-password")
+    @GetMapping("/init-password")
     public Result<String> initPassword() {
         authService.initAdminPassword();
         return Result.success("管理员密码已重置为: admin123");
