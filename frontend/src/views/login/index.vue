@@ -156,7 +156,7 @@
         </div>
 
         <div class="form-footer">
-          <p>默认管理员: admin / admin123</p>
+<!--          <p>默认管理员: admin / admin123</p>-->
         </div>
       </div>
     </div>
